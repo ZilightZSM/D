@@ -1,14 +1,17 @@
 
 package com.zilight.musicplayer
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,20 +20,52 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var playbackManager: MediaPlaybackManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        playbackManager = MediaPlaybackManager(this)
+        playbackManager.connect { }
+
         setContent {
-            MusicPlayerApp()
+            MusicPlayerApp(
+                onPickAudio = { uri ->
+                    try {
+                        contentResolver.takePersistableUriPermission(
+                            uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    } catch (_: Exception) {
+                    }
+
+                    playbackManager.play(uri.toString())
+                }
+            )
         }
+    }
+
+    override fun onDestroy() {
+        playbackManager.release()
+        super.onDestroy()
     }
 }
 
 @Composable
-fun MusicPlayerApp() {
+fun MusicPlayerApp(
+    onPickAudio: (Uri) -> Unit
+) {
     val background = Color(0xFF101014)
-    val cardColor = Color(0xFF202027)
     val accent = Color(0xFF8B80FF)
+
+    val audioPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onPickAudio(uri)
+        }
+    }
 
     MaterialTheme {
         Surface(
@@ -65,7 +100,7 @@ fun MusicPlayerApp() {
                         .fillMaxWidth()
                         .height(220.dp)
                         .background(
-                            cardColor,
+                            Color(0xFF202027),
                             RoundedCornerShape(20.dp)
                         ),
                     contentAlignment = Alignment.Center
@@ -87,16 +122,23 @@ fun MusicPlayerApp() {
                 )
 
                 Text(
-                    text = "Choose a song or video to begin",
+                    text = "Choose a song to begin",
                     color = Color.Gray,
                     fontSize = 13.sp
                 )
 
                 Spacer(modifier = Modifier.height(30.dp))
 
-                LibraryButton("MUSIC LIBRARY", accent)
-                LibraryButton("VIDEO LIBRARY", accent)
-                LibraryButton("MY PLAYLISTS", accent)
+                LibraryButton("MUSIC LIBRARY", accent) {
+                    audioPicker.launch(arrayOf("audio/*"))
+                }
+
+                LibraryButton("VIDEO LIBRARY", accent) {
+                    audioPicker.launch(arrayOf("video/*"))
+                }
+
+                LibraryButton("MY PLAYLISTS", accent) {
+                }
 
                 Spacer(modifier = Modifier.weight(1f))
 
@@ -113,10 +155,11 @@ fun MusicPlayerApp() {
 @Composable
 fun LibraryButton(
     title: String,
-    accent: Color
+    accent: Color,
+    onClick: () -> Unit
 ) {
     Button(
-        onClick = { },
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
