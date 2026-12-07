@@ -24,6 +24,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -33,12 +34,14 @@ jobs:
         shell: bash
         run: |
           set -eu
+          
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
           if [ ! -x "$SDKMANAGER" ]; then
             SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)
           fi
+          
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
@@ -61,6 +64,7 @@ jobs:
           set -eu
 
           touch gradle.properties
+
           sed -i '/^android\.useAndroidX=/d' gradle.properties
           echo "android.useAndroidX=true" >> gradle.properties
           sed -i '/^[[:space:]]*android\.useAndroidX[[:space:]]*=/d' gradle.properties
@@ -81,6 +85,8 @@ jobs:
 
       - name: Build APK
         run: |
+          gradle --no-daemon assembleDebug --stacktrace
+
 
       - name: Verify APK
         run: |
