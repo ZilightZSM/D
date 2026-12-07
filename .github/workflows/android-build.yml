@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -24,35 +25,71 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Install Android SDK
+        shell: bash
         run: |
+          set -eu
+
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
           if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)
           fi
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "ERROR: Android SDK manager not found"
+            exit 1
+          fi
+
+          echo "Using SDK manager: $SDKMANAGER"
+
+          yes | "$SDKMANAGER" --licenses
+
+          "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Configure AndroidX
+        shell: bash
         run: |
+          set -eu
+
           touch gradle.properties
-          sed -i '/^android\.useAndroidX=/d' gradle.properties
-          echo "android.useAndroidX=true" >> gradle.properties
+
+          sed -i '/^[[:space:]]*android\.useAndroidX[[:space:]]*=/d' gradle.properties
+
+          printf '%s\n' 'android.useAndroidX=true' >> gradle.properties
+
+          echo "Checking project directory:"
+          pwd
+
+          echo "Checking gradle.properties:"
           cat gradle.properties
+
+          grep -qx 'android.useAndroidX=true' gradle.properties
+
+      - name: Verify Gradle
+        run: |
+          gradle --version
 
       - name: Build APK
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon -Pandroid.useAndroidX=true assembleDebug --stacktrace
-          else
-            gradle --no-daemon -Pandroid.useAndroidX=true assembleDebug --stacktrace
+          gradle --no-daemon assembleDebug --stacktrace
+
+      - name: Verify APK
+        run: |
+          if [ ! -f "app/build/outputs/apk/debug/app-debug.apk" ]; then
+            echo "ERROR: APK file was not generated"
+            exit 1
           fi
+
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -60,4 +97,3 @@ jobs:
           name: PersonalMusicPlayer-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
